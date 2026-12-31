@@ -131,6 +131,60 @@ impl OllamaBackend {
         alive
     }
 
+    /// Download one model into Ollama's store unless it is there, telling `on_status`
+    /// how far it is. Stops when the engine's cancel flag is set.
+    pub(crate) async fn download(
+        &self,
+        model_id: &str,
+        on_status: &(impl Fn(AssistantState) + Send + Sync),
+    ) -> Result<()> {
+        if self.model_present(model_id).await {
+            info!("[assistant] model {} already present", model_id);
+            return Ok(());
+        }
+        info!("[assistant] pulling model {}", model_id);
+        on_status(AssistantState::Downloading { downloaded: 0, total: None });
+
+        let resp = self
+            .client
+            .post(format!("{}/api/pull", self.config.ollama_endpoint))
+            .json(&serde_json::json!({ "name": model_id, "stream": true }))
+            .timeout(Duration::from_secs(3600))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            let why = resp.text().await.unwrap_or_default();
+            return Err(AssistantError::ModelNotAvailable(format!("{model_id}: {why}")));
+        }
+
+        let mut stream = resp.bytes_stream();
+        // A chunk can end in the middle of a line.
+        let mut pending = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            if self.cancel.load(Ordering::Relaxed) {
+                info!("[assistant] pull cancelled by user");
+                return Err(AssistantError::Internal("Download cancelled".into()));
+            }
+            pending.extend_from_slice(&chunk?);
+            while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                let Ok(val) = serde_json::from_slice::<serde_json::Value>(&line) else { continue };
+                // Ollama answers 200 and says in the stream that it failed.
+                if let Some(why) = val["error"].as_str() {
+                    return Err(AssistantError::ModelNotAvailable(format!("{model_id}: {why}")));
+                }
+                if let Some(downloaded) = val["completed"].as_u64() {
+                    on_status(AssistantState::Downloading { downloaded, total: val["total"].as_u64() });
+                }
+                if val["status"] == "success" {
+                    info!("[assistant] model {} downloaded", model_id);
+                    return Ok(());
+                }
+            }
+        }
+        Err(AssistantError::Internal(format!("the download of {model_id} ended before it was whole")))
+    }
+
     /// Pull the embedding model if it is not yet present. Safe to call on every index.
     pub(crate) async fn ensure_embedding_model(&self) -> Result<()> {
         let embed_id = self.config.embedding_model.clone();
@@ -615,49 +669,11 @@ impl AssistantBackend for OllamaBackend {
             return Ok(());
         }
 
-        info!("[assistant] pulling model {}", model_id);
-        on_status(AssistantState::Downloading { downloaded: 0, total: None });
-
-        let resp = self
-            .client
-            .post(format!("{}/api/pull", self.config.ollama_endpoint))
-            .json(&serde_json::json!({ "name": model_id, "stream": true }))
-            .timeout(Duration::from_secs(3600))
-            .send()
-            .await
-            .map_err(AssistantError::Http)?;
-
-        let mut stream = resp.bytes_stream();
-
-        let mut cancelled = false;
-        'stream: while let Some(chunk) = stream.next().await {
-            if self.cancel.load(Ordering::Relaxed) {
-                info!("[assistant] pull cancelled by user");
-                cancelled = true;
-                break 'stream;
-            }
-            let chunk = chunk.map_err(AssistantError::Http)?;
-            for line in chunk.split(|&b| b == b'\n') {
-                if line.is_empty() {
-                    continue;
-                }
-                if let Ok(val) = serde_json::from_slice::<serde_json::Value>(line) {
-                    let completed = val.get("completed").and_then(|v| v.as_u64());
-                    let total = val.get("total").and_then(|v| v.as_u64());
-                    if let Some(downloaded) = completed {
-                        on_status(AssistantState::Downloading { downloaded, total });
-                    }
-                    if val.get("status").and_then(|v| v.as_str()) == Some("success") {
-                        break 'stream;
-                    }
-                }
-            }
-        }
-
-        if cancelled {
+        if let Err(e) = self.download(&model_id, &on_status).await {
+            // Left at Downloading, it would refuse every later pull.
             self.state = AssistantState::ServerDown;
             on_status(AssistantState::ServerDown);
-            return Err(AssistantError::Internal("Download cancelled".into()));
+            return Err(e);
         }
 
         self.state = AssistantState::Ready;

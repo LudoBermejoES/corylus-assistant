@@ -164,6 +164,101 @@ mod server_tests {
         e
     }
 
+    /// Has no models, and answers a pull with `lines`, each in two halves.
+    async fn pull_server(lines: &'static [&'static str]) -> (String, tokio::task::JoinHandle<()>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let h = tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = l.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    let head = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n";
+                    let _ = s.write_all(head.as_bytes()).await;
+                    if !buf[..n].starts_with(b"POST /api/pull") {
+                        let _ = s.write_all(br#"{"models":[]}"#).await;
+                        return;
+                    }
+                    for line in lines {
+                        let (a, b) = line.split_at(line.len() / 2);
+                        for part in [a.to_owned(), format!("{b}\n")] {
+                            let _ = s.write_all(part.as_bytes()).await;
+                            let _ = s.flush().await;
+                            tokio::time::sleep(Duration::from_millis(20)).await;
+                        }
+                    }
+                });
+            }
+        });
+        (url, h)
+    }
+
+    const HALF: &str = r#"{"status":"pulling","completed":5,"total":10}"#;
+
+    /// Downloads an embedding model on an engine whose chat model answers.
+    async fn download(
+        lines: &'static [&'static str],
+        cancel: bool,
+    ) -> (Result<(), String>, Vec<AssistantState>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let (url, h) = pull_server(lines).await;
+        let e = installed_engine(tmp.path(), &url);
+        assert_eq!(e.refresh_status().await, AssistantState::Ready);
+        let sentinel = || std::fs::read_to_string(tmp.path().join("assistant.version.json")).unwrap();
+        let before = sentinel();
+        let seen = std::sync::Mutex::new(vec![]);
+        let result = e
+            .download_model("mxbai-embed-large", |s| {
+                assert_eq!(e.state(), s);
+                if cancel {
+                    e.cancel_pull();
+                }
+                seen.lock().unwrap().push(s);
+            })
+            .await;
+        assert_eq!(e.config().model_id, "qwen3:test");
+        assert_eq!(e.backend.lock().await.config.model_id, "qwen3:test");
+        assert_eq!(e.state(), AssistantState::Ready);
+        assert_eq!(sentinel(), before);
+        h.abort();
+        (result.map_err(|e| e.to_string()), seen.into_inner().unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_model_is_downloaded_and_the_chat_model_stays() {
+        let (result, seen) = download(&[HALF, r#"{"status":"success"}"#], false).await;
+        assert_eq!(result, Ok(()));
+        let at = |downloaded, total| AssistantState::Downloading { downloaded, total };
+        assert_eq!(seen, [at(0, None), at(5, Some(10))]);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_fails_or_stops_says_why_and_the_engine_stays_ready() {
+        let (result, _) = download(&[HALF, r#"{"error":"file does not exist"}"#], false).await;
+        assert!(result.unwrap_err().contains("file does not exist"));
+        let (result, _) = download(&[HALF], false).await;
+        assert!(result.unwrap_err().contains("ended before"));
+        let (result, seen) = download(&[HALF, HALF, r#"{"status":"success"}"#], true).await;
+        assert!(result.unwrap_err().contains("Download cancelled"));
+        assert_eq!(seen.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_install_can_be_tried_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Ollama is there, so nothing is installed; its server already answers.
+        std::fs::create_dir_all(tmp.path().join("bin")).unwrap();
+        let bin = if cfg!(windows) { "ollama.exe" } else { "ollama" };
+        std::fs::write(tmp.path().join("bin").join(bin), "").unwrap();
+        let (url, h) = pull_server(&[r#"{"error":"no room"}"#]).await;
+        let e = installed_engine(tmp.path(), &url);
+        assert!(e.provision(|_| {}).await.unwrap_err().to_string().contains("no room"));
+        assert_eq!(e.state(), AssistantState::ServerDown);
+        h.abort();
+    }
+
     /// A port nothing listens on.
     async fn dead_endpoint() -> String {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -342,6 +342,34 @@ impl AssistantEngine {
         provision::run(self.inner.clone(), self.backend.clone(), self.cancel_pull.clone(), on_progress).await
     }
 
+    /// Download one model by its id, of any role, and leave the engine as it was: the chat
+    /// model, the version sentinel and the state do not change. Meanwhile the state is
+    /// `Downloading`, and `on_progress` gets it. Cancel with `cancel_pull()`.
+    /// It does not install Ollama.
+    pub async fn download_model(
+        &self,
+        model_id: &str,
+        on_progress: impl Fn(AssistantState) + Send + Sync,
+    ) -> Result<()> {
+        self.cancel_pull.store(false, Ordering::Relaxed);
+        let mut b = self.backend.lock().await;
+        // Read under the lock: another download may have been going on until now.
+        let before = self.state();
+        b.set_cancel(self.cancel_pull.clone());
+        let result = match b.ensure_server_running().await {
+            Ok(()) => {
+                b.download(model_id, &|s: AssistantState| {
+                    provision::set_state(&self.inner, s.clone());
+                    on_progress(s);
+                })
+                .await
+            }
+            Err(e) => Err(e),
+        };
+        provision::set_state(&self.inner, before);
+        result
+    }
+
     /// Detect available system RAM (best-effort). Awaits the backend lock rather
     /// than `try_lock`-and-degrade, so a concurrent operation holding the lock
     /// delays this call instead of causing it to silently report no RAM detected.
