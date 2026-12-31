@@ -187,6 +187,7 @@ impl VectorIndex {
                 continue;
             }
 
+            let wanted = chunks.len();
             let embedded = embed_chunks(chunks, embed_fn).await;
             if embedded.is_empty() {
                 warn!("[rag] no embeddings produced for {}", source);
@@ -194,6 +195,9 @@ impl VectorIndex {
                 on_progress(done, total);
                 continue;
             }
+
+            // A passage the engine did not answer for is asked for again the next time.
+            let file_hash = if embedded.len() == wanted { file_hash } else { String::new() };
 
             let dim = embedded[0].1.len();
             self.pin_model(&config.embedding_model, dim)?;
@@ -324,4 +328,71 @@ fn f32_slice_to_blob(v: &[f32]) -> Vec<u8> {
 fn blob_to_f32_slice(blob: &[u8]) -> Vec<f32> {
     if !blob.len().is_multiple_of(4) { return vec![]; }
     blob.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Counts what it is asked for, and gives no answer for a text with a `c`.
+    struct Letters(AtomicUsize);
+
+    impl AsyncEmbedFn for Letters {
+        async fn embed(&self, text: &str) -> Result<Vec<f32>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            if text.contains('c') {
+                return Ok(vec![]);
+            }
+            Ok(['a', 'b'].map(|letter| text.matches(letter).count() as f32).to_vec())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_index_on_disk_follows_the_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = EngineConfig {
+            data_dir: dir.path().to_path_buf(),
+            model_id: "chat".into(),
+            embedding_model: "one".into(),
+            ollama_endpoint: String::new(),
+            context_window: 4096,
+        };
+        let embed = Letters(Default::default());
+        let asked = || embed.0.load(Ordering::Relaxed);
+        let documents = |second: String| vec![("1.md".to_string(), "aaaa ".repeat(20)), ("2.md".to_string(), second)];
+        let nothing = |_, _| ();
+
+        let mut index = VectorIndex::open(&config).unwrap();
+        index.incremental_update(documents("bbbb ".repeat(20)), &config, &embed, nothing).await.unwrap();
+        drop(index);
+        let mut index = VectorIndex::open(&config).unwrap();
+        assert_eq!(index.top_k(&[0., 1.], 1).unwrap()[0].source, "2.md");
+
+        let before = asked();
+        index.incremental_update(documents("bbbb ".repeat(20)), &config, &embed, nothing).await.unwrap();
+        assert_eq!(asked(), before, "a document that is the same was read again");
+
+        // The second passage has no answer: the first is there, and the document is read again.
+        let long = format!("{}\n\n{}", "bbbb ".repeat(200), "cccc ".repeat(200));
+        index.incremental_update(documents(long.clone()), &config, &embed, nothing).await.unwrap();
+        assert_eq!(index.top_k(&[0., 1.], 1).unwrap()[0].source, "2.md");
+        let before = asked();
+        index.incremental_update(documents(long), &config, &embed, nothing).await.unwrap();
+        assert!(asked() > before, "a passage with no answer was given up");
+
+        let first = documents(String::new())[..1].to_vec();
+        index.incremental_update(first, &config, &embed, nothing).await.unwrap();
+        assert!(index.top_k(&[0., 1.], 9).unwrap().iter().all(|row| row.source == "1.md"));
+        let vectors: i64 = index.conn.query_row("SELECT COUNT(*) FROM embeddings", [], |row| row.get(0)).unwrap();
+        assert_eq!(vectors as usize, index.chunk_count().unwrap());
+
+        index.check_model_compatibility(&config).unwrap();
+        config.embedding_model = "another".into();
+        assert!(matches!(
+            index.check_model_compatibility(&config),
+            Err(AssistantError::EmbeddingModelMismatch { .. })
+        ));
+    }
 }
