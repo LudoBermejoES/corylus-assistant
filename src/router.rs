@@ -496,7 +496,7 @@ mod tool_payload_tests {
 
     #[test]
     fn resolve_tool_finds_both_sources() {
-        assert_eq!(resolve_tool("create_snapshot", &[]).unwrap().0, true);
-        assert_eq!(resolve_tool("run_command", &[spec()]).unwrap().0, false);
+        assert!(resolve_tool("create_snapshot", &[]).unwrap().0);
+        assert!(!resolve_tool("run_command", &[spec()]).unwrap().0);
     }
 }

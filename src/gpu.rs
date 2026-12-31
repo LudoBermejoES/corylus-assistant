@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn nvidia_driver_is_read_from_the_umd_version() {
         // 32.0.16.1088 → 610.88
-        let umd = (32u64 << 48) | (0 << 32) | (16 << 16) | 1088;
+        let umd = (32u64 << 48) | (16 << 16) | 1088;
         assert_eq!(nvidia_driver_from_umd(umd), (610, 88));
         // 31.0.15.5222 → 552.22
         let umd = (31u64 << 48) | (15 << 16) | 5222;

@@ -323,7 +323,5 @@ fn f32_slice_to_blob(v: &[f32]) -> Vec<u8> {
 
 fn blob_to_f32_slice(blob: &[u8]) -> Vec<f32> {
     if !blob.len().is_multiple_of(4) { return vec![]; }
-    blob.chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .collect()
+    blob.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }

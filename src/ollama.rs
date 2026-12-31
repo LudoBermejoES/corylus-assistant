@@ -261,6 +261,7 @@ impl OllamaBackend {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill().await;
         }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
         let bin_dir = self.config.data_dir.join("bin");
         #[cfg(target_os = "windows")]
         {
