@@ -107,7 +107,7 @@
     "write": false
   },
   {
-    "description": "Open the Compile panel",
+    "description": "Open the Export screen",
     "name": "app.compile",
     "params": {
       "properties": {},

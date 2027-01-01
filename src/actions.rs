@@ -109,8 +109,8 @@ pub static ACTION_CATALOG: &[ActionEntry] = &[
             "exportar", "compilar", "compile to", "export to", "open compile",
             "pdf export", "epub export", "docx export", "print",
         ],
-        summary: "Open the compile panel",
-        summary_es: "Abrir el panel de compilación",
+        summary: "Open Export",
+        summary_es: "Abrir Exportar",
     },
     ActionEntry {
         name: "open_statistics_panel",

@@ -168,11 +168,11 @@ impl FallbackEngine {
                 let scope = s.slots.get(1).cloned().unwrap_or_default();
                 let text = if lang == "es" {
                     format!(
-                        "Abriendo el panel Compilar con el formato {fmt} ({scope}) preseleccionado."
+                        "Abriendo Exportar con el formato {fmt} ({scope}) preseleccionado."
                     )
                 } else {
                     format!(
-                        "Opening the Compile panel with {fmt} ({scope}) pre-filled."
+                        "Opening Export with {fmt} ({scope}) pre-filled."
                     )
                 };
                 let action = FallbackEngine::compile_slots_to_action(&fmt, &scope);
@@ -372,7 +372,7 @@ impl FallbackEngine {
             name: "open_compile_panel".to_string(),
             args: serde_json::json!({ "format": fmt.to_uppercase() }),
             write: false,
-            summary: format!("Open compile panel ({})", fmt.to_uppercase()),
+            summary: format!("Open Export ({})", fmt.to_uppercase()),
         }
     }
 }
