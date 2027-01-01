@@ -391,12 +391,15 @@ mod server_tests {
         let run = |name: &str| {
             let exe = tmp.path().join(name);
             std::fs::copy("/bin/sleep", &exe).unwrap();
+            // macOS ends at once a copy of one of its programs that keeps its signature.
+            #[cfg(target_os = "macos")]
+            assert!(std::process::Command::new("codesign").args(["-f", "-s", "-"]).arg(&exe).status().unwrap().success());
             std::process::Command::new(exe).arg("60").spawn().unwrap()
         };
         let (mut ours, mut other) = (run("bin/ollama"), run("ollama"));
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let e = installed_engine(tmp.path(), &format!("http://{}", server.local_addr().unwrap()));
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(ours.try_wait().unwrap().is_none(), "it runs");
         e.stop().await;
         assert!(!ours.wait().unwrap().success());
