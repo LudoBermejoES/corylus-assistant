@@ -70,7 +70,7 @@ impl From<FallbackResponse> for RouterResponse {
 
 /// The tool payload offered to the model: the static catalog plus the caller's.
 /// Split out of `try_tool_call` so it can be tested without a running server.
-fn build_tools(extra: &[ToolSpec]) -> Vec<serde_json::Value> {
+pub fn build_tools(extra: &[ToolSpec]) -> Vec<serde_json::Value> {
     // Tool schemas come from the catalog's own `params` and from the caller's
     // specs. There is no per-name branch here: a tool that needs arguments
     // carries its schema with it, so adding one never edits this function.
@@ -137,7 +137,7 @@ pub fn repair_call(name: &str, args: serde_json::Value, extra: &[ToolSpec]) -> (
 
 /// Steers the model away from tools on questions. Measured on qwen3:1.7b with the
 /// full tool list: without it, how-to questions got a tool call about 1 in 3.
-const TOOL_SYSTEM_PROMPT: &str = "You are the writing assistant inside Corylus. Call a function only when the writer \
+pub const TOOL_SYSTEM_PROMPT: &str = "You are the writing assistant inside Corylus. Call a function only when the writer \
 asks you to DO something in the app (\"open...\", \"turn on...\", \"make this bold\") or to read or search their \
 project. A question about how to do something, what something is, or why (\"how do I...\", \"what is...\", \
 \"¿cómo...?\") gets a short written answer and no function call.";

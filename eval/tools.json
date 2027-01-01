@@ -1,0 +1,757 @@
+[
+  {
+    "description": "Run one of Corylus's own commands, named by its id. Every command is also offered as a function of its own; call that function when one fits.",
+    "name": "run_command",
+    "params": {
+      "properties": {
+        "command": {
+          "description": "The command to run",
+          "enum": [
+            "app.openSettings",
+            "app.about",
+            "app.openPalette",
+            "app.compile",
+            "app.closeProject",
+            "tools.statistics",
+            "tools.repetitionHighlight",
+            "tools.rhymeHighlight",
+            "tools.adjectiveHighlight",
+            "tools.adverbHighlight",
+            "tools.gerundHighlight",
+            "tools.structureSkeletonHighlight",
+            "tools.structureOpeningsHighlight",
+            "tools.structureLengthHighlight",
+            "tools.structureAdverbPileupHighlight",
+            "tools.structureNominalHighlight",
+            "tools.structureGerundFreqHighlight",
+            "tools.structureAdjPositionHighlight",
+            "tools.structureIngOpenerHighlight",
+            "tools.multipleSpacesHighlight",
+            "view.toggleSearch",
+            "view.toggleInspector",
+            "view.openContinuous",
+            "view.toggleHideChrome",
+            "view.cycleFocus",
+            "view.setFocusOff",
+            "view.setFocusSentence",
+            "view.setFocusParagraph",
+            "view.toggleTypewriter",
+            "view.splitHorizontal",
+            "view.splitVertical",
+            "view.unsplit",
+            "editor.find",
+            "editor.fontSizeIncrease",
+            "editor.fontSizeDecrease",
+            "editor.fontSizeReset",
+            "editor.undo",
+            "editor.redo",
+            "editor.paragraph",
+            "editor.heading1",
+            "editor.heading2",
+            "editor.heading3",
+            "editor.bold",
+            "editor.italic",
+            "editor.strike",
+            "editor.code",
+            "editor.bulletList",
+            "editor.orderedList",
+            "editor.blockquote",
+            "editor.horizontalRule",
+            "editor.alignLeft",
+            "editor.alignCenter",
+            "editor.alignRight",
+            "editor.alignJustify"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open the Settings window",
+    "name": "app.openSettings",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Show the About dialog",
+    "name": "app.about",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open the command palette",
+    "name": "app.openPalette",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open the Compile panel",
+    "name": "app.compile",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Close the project and return to the home screen",
+    "name": "app.closeProject",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open project statistics",
+    "name": "tools.statistics",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle repeated-word highlighting",
+    "name": "tools.repetitionHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle rhyme highlighting",
+    "name": "tools.rhymeHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle adjective highlighting",
+    "name": "tools.adjectiveHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle adverb highlighting",
+    "name": "tools.adverbHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle gerund highlighting",
+    "name": "tools.gerundHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle the sentence-structure skeleton",
+    "name": "tools.structureSkeletonHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle repeated sentence openings",
+    "name": "tools.structureOpeningsHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle sentence-length highlighting",
+    "name": "tools.structureLengthHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle adverb pile-up highlighting",
+    "name": "tools.structureAdverbPileupHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle nominal-style highlighting",
+    "name": "tools.structureNominalHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle gerund-frequency highlighting",
+    "name": "tools.structureGerundFreqHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle adjective-position highlighting",
+    "name": "tools.structureAdjPositionHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle -ing sentence openers",
+    "name": "tools.structureIngOpenerHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle multiple-space highlighting",
+    "name": "tools.multipleSpacesHighlight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Show or hide the search panel",
+    "name": "view.toggleSearch",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Show or hide the inspector",
+    "name": "view.toggleInspector",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open the selected folder as one continuous document",
+    "name": "view.openContinuous",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Hide or show the interface around the editor",
+    "name": "view.toggleHideChrome",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Cycle the focus mode",
+    "name": "view.cycleFocus",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Turn focus mode off",
+    "name": "view.setFocusOff",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Focus on the current sentence",
+    "name": "view.setFocusSentence",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Focus on the current paragraph",
+    "name": "view.setFocusParagraph",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle typewriter scrolling",
+    "name": "view.toggleTypewriter",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Split the editor side by side",
+    "name": "view.splitHorizontal",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Split the editor top and bottom",
+    "name": "view.splitVertical",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Close the split editor",
+    "name": "view.unsplit",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Open the find bar",
+    "name": "editor.find",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the editor text larger",
+    "name": "editor.fontSizeIncrease",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the editor text smaller",
+    "name": "editor.fontSizeDecrease",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Reset the editor text size",
+    "name": "editor.fontSizeReset",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Undo the last edit in the focused editor",
+    "name": "editor.undo",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Redo in the focused editor",
+    "name": "editor.redo",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the current block a paragraph",
+    "name": "editor.paragraph",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the current block a level-1 heading",
+    "name": "editor.heading1",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the current block a level-2 heading",
+    "name": "editor.heading2",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Make the current block a level-3 heading",
+    "name": "editor.heading3",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle bold on the selection",
+    "name": "editor.bold",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle italic on the selection",
+    "name": "editor.italic",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle strikethrough on the selection",
+    "name": "editor.strike",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle inline code on the selection",
+    "name": "editor.code",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle a bulleted list",
+    "name": "editor.bulletList",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle a numbered list",
+    "name": "editor.orderedList",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Toggle a block quote",
+    "name": "editor.blockquote",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Insert a horizontal rule",
+    "name": "editor.horizontalRule",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Align the paragraph left",
+    "name": "editor.alignLeft",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Center the paragraph",
+    "name": "editor.alignCenter",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Align the paragraph right",
+    "name": "editor.alignRight",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Justify the paragraph",
+    "name": "editor.alignJustify",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Run a Corylus command",
+    "write": false
+  },
+  {
+    "description": "Search the text of the open project for a word or phrase and list the documents that contain it. Not for reading a document the writer names",
+    "name": "search",
+    "params": {
+      "properties": {
+        "query": {
+          "description": "What to search for",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "summary": "Search the project",
+    "write": false
+  },
+  {
+    "description": "Report statistics for the open project: word count, document count, reading time",
+    "name": "get_statistics",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Report the project statistics",
+    "write": false
+  },
+  {
+    "description": "List the documents and folders in the open project's binder",
+    "name": "list_binder",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "List the binder",
+    "write": false
+  },
+  {
+    "description": "Read and quote what one named document or chapter says, such as \"what does chapter one say\" or \"read The Harbour\". Use this, not search, when the writer names a specific document",
+    "name": "read_document",
+    "params": {
+      "properties": {
+        "item": {
+          "description": "The document's title, chapter name or number as the writer said it (\"chapter one\", \"The Harbour\"), or its id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item"
+      ],
+      "type": "object"
+    },
+    "summary": "Read a document",
+    "write": false
+  },
+  {
+    "description": "Summarise what the writer's enabled writing checks (spelling, grammar, repetition, rhymes, sentence structure, extra spaces) found in the open document, as a count per check. Use it for \"what should I check?\". It never returns text from the document",
+    "name": "get_findings_summary",
+    "params": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "summary": "Summarise the writing checks",
+    "write": false
+  },
+  {
+    "description": "Propose a rewrite of the text the writer has selected, as they ask (shorter, simpler, more formal...). It only shows the proposed text; the writer applies it with a click. Use it for \"make this shorter\", \"rewrite this\", \"reword the selection\"",
+    "name": "propose_rewrite",
+    "params": {
+      "properties": {
+        "instruction": {
+          "description": "What the writer asked for, as they said it (\"make this shorter\")",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instruction"
+      ],
+      "type": "object"
+    },
+    "summary": "Propose a rewrite of the selection",
+    "write": false
+  }
+]
