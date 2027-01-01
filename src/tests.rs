@@ -195,6 +195,80 @@ mod server_tests {
         (url, h)
     }
 
+    /// Answers a chat with `parts`, one network chunk each.
+    async fn chat_server(parts: Vec<Vec<u8>>) -> (String, tokio::task::JoinHandle<()>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let h = tokio::spawn(async move {
+            loop {
+                let Ok((mut s, _)) = l.accept().await else { return };
+                let parts = parts.clone();
+                tokio::spawn(async move {
+                    let _ = s.set_nodelay(true);
+                    let mut buf = [0u8; 4096];
+                    let n = s.read(&mut buf).await.unwrap_or(0);
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n").await;
+                    if !buf[..n].starts_with(b"POST /api/chat") {
+                        let _ = s.write_all(br#"{"models":[{"name":"qwen3:test"}]}"#).await;
+                        return;
+                    }
+                    for part in parts {
+                        let _ = s.write_all(&part).await;
+                        let _ = s.flush().await;
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                });
+            }
+        });
+        (url, h)
+    }
+
+    #[derive(Clone, Default)]
+    struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Log {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_cut_anywhere_is_whole_and_the_message_is_not_in_the_log() {
+        let line = |text: &str, done: bool| {
+            serde_json::json!({ "message": { "content": text }, "done": done }).to_string()
+        };
+        // The last line has no end.
+        let body = format!("{}\n{}\n{}", line("La ca", false), line("ña crece.", false), line("", true)).into_bytes();
+        let letter = body.windows(2).position(|w| w == "ñ".as_bytes()).unwrap() + 1;
+        let parts = vec![body[..10].to_vec(), body[10..letter].to_vec(), body[letter..].to_vec()];
+
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(move || writer.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let (url, h) = chat_server(parts).await;
+        let e = installed_engine(tmp.path(), &url);
+        // Byte 80 falls inside the ñ.
+        let message = format!("{}ñandú secreto", "a".repeat(79));
+        assert!(!message.is_char_boundary(80));
+        assert_eq!(e.chat(&message).await.unwrap(), "La caña crece.");
+        h.abort();
+
+        let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("message length=94"), "{log}");
+        assert!(!log.contains("aaaa") && !log.contains("secreto") && !log.contains("crece"), "{log}");
+    }
+
     const HALF: &str = r#"{"status":"pulling","completed":5,"total":10}"#;
 
     /// Downloads an embedding model on an engine whose chat model answers.

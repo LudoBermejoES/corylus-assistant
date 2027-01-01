@@ -94,6 +94,14 @@ pub struct OllamaBackend {
     pub(crate) server_start_timeout: Duration,
 }
 
+/// Takes the whole lines out of `pending`: a network chunk can end in the middle of one.
+fn whole_lines(pending: &mut Vec<u8>) -> Vec<Vec<u8>> {
+    let Some(end) = pending.iter().rposition(|&b| b == b'\n') else { return vec![] };
+    let rest = pending.split_off(end + 1);
+    let whole = std::mem::replace(pending, rest);
+    whole.split(|&b| b == b'\n').filter(|line| !line.is_empty()).map(<[u8]>::to_vec).collect()
+}
+
 impl OllamaBackend {
     pub fn new(config: EngineConfig) -> Self {
         let client = reqwest::Client::builder()
@@ -158,7 +166,6 @@ impl OllamaBackend {
         }
 
         let mut stream = resp.bytes_stream();
-        // A chunk can end in the middle of a line.
         let mut pending = Vec::new();
         while let Some(chunk) = stream.next().await {
             if self.cancel.load(Ordering::Relaxed) {
@@ -166,8 +173,7 @@ impl OllamaBackend {
                 return Err(AssistantError::Internal("Download cancelled".into()));
             }
             pending.extend_from_slice(&chunk?);
-            while let Some(end) = pending.iter().position(|&b| b == b'\n') {
-                let line: Vec<u8> = pending.drain(..=end).collect();
+            for line in whole_lines(&mut pending) {
                 let Ok(val) = serde_json::from_slice::<serde_json::Value>(&line) else { continue };
                 // Ollama answers 200 and says in the stream that it failed.
                 if let Some(why) = val["error"].as_str() {
@@ -750,6 +756,7 @@ impl AssistantBackend for OllamaBackend {
 
         let mut stream = resp.bytes_stream();
         let mut cancel_rx = cancel_rx;
+        let mut pending = Vec::new();
 
         loop {
             tokio::select! {
@@ -758,26 +765,23 @@ impl AssistantBackend for OllamaBackend {
                     return Ok(());
                 }
                 chunk = stream.next() => {
-                    let Some(chunk) = chunk else { break; };
-                    let chunk = chunk.map_err(AssistantError::Http)?;
-                    for line in chunk.split(|&b| b == b'\n') {
-                        if line.is_empty() { continue; }
-                        if let Ok(val) = serde_json::from_slice::<serde_json::Value>(line) {
-                            let done = val.get("done").and_then(|v| v.as_bool()).unwrap_or(false);
-                            let text = val
-                                .get("message")
-                                .and_then(|m| m.get("content"))
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let _ = token_tx.send(ChatToken { text, done });
-                            if done { return Ok(()); }
-                        }
+                    let last = chunk.is_none();
+                    match chunk {
+                        Some(chunk) => pending.extend_from_slice(&chunk.map_err(AssistantError::Http)?),
+                        // The last line may come without its end.
+                        None => pending.push(b'\n'),
                     }
+                    for line in whole_lines(&mut pending) {
+                        let Ok(val) = serde_json::from_slice::<serde_json::Value>(&line) else { continue };
+                        let done = val["done"].as_bool().unwrap_or(false);
+                        let text = val["message"]["content"].as_str().unwrap_or("").to_string();
+                        let _ = token_tx.send(ChatToken { text, done });
+                        if done { return Ok(()); }
+                    }
+                    if last { return Ok(()); }
                 }
             }
         }
-        Ok(())
     }
 
     async fn embed(&self, text: &str) -> Result<Vec<f32>> {

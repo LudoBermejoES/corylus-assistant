@@ -487,7 +487,7 @@ impl AssistantEngine {
     /// of the conversation. Only `user` and `assistant` turns are kept, the last
     /// [`HISTORY_TURNS`] of them: the caller cannot smuggle in a `system` message.
     pub async fn chat_with(&self, user_message: &str, persona: Option<&str>, history: &[ChatMessage]) -> Result<String> {
-        tracing::info!("[assistant] chat() called with message: {:?}", &user_message[..user_message.len().min(80)]);
+        tracing::info!("[assistant] chat() called, message length={}", user_message.len());
         // Retrieve relevant context — falls back to empty if server not yet up or index empty.
         // The actual server startup happens inside the backend chat() call below.
         let rows = self.retrieve(user_message, 5).await.unwrap_or_default();
