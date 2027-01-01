@@ -78,6 +78,14 @@ pub(crate) struct Inner {
     pub state: AssistantState,
 }
 
+/// The project whose index an engine handle reads and writes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexedProject {
+    /// Names the index's folder, so it must be one plain path segment.
+    pub id: String,
+    pub folder: PathBuf,
+}
+
 /// The assistant engine. Cheap to clone (Arc-backed).
 ///
 /// The backend uses a tokio Mutex so it can be locked across `.await` without
@@ -89,6 +97,8 @@ pub struct AssistantEngine {
     cancel_pull: Arc<AtomicBool>,
     /// True while a GPU add-on install or backend switch runs.
     gpu_busy: Arc<AtomicBool>,
+    /// Belongs to this handle, so a run keeps its project when the writer opens another one.
+    project: Option<IndexedProject>,
 }
 
 impl AssistantEngine {
@@ -102,6 +112,28 @@ impl AssistantEngine {
             backend: Arc::new(tokio::sync::Mutex::new(backend)),
             cancel_pull: Arc::new(AtomicBool::new(false)),
             gpu_busy: Arc::new(AtomicBool::new(false)),
+            project: None,
+        }
+    }
+
+    /// The same engine, on the index of `project`. Without one nothing is indexed or retrieved.
+    pub fn for_project(&self, project: Option<IndexedProject>) -> Self {
+        Self { project, ..self.clone() }
+    }
+
+    pub fn project(&self) -> Option<&IndexedProject> {
+        self.project.as_ref()
+    }
+
+    /// Delete the indexes no project uses any more. Call it before anything is indexed.
+    pub fn remove_stale_indexes(&self) -> Result<()> {
+        index::VectorIndex::remove_stale(&self.config())
+    }
+
+    fn open_index(&self) -> Result<Option<VectorIndex>> {
+        match &self.project {
+            Some(project) => VectorIndex::open_existing(&self.config(), project),
+            None => Ok(None),
         }
     }
 
@@ -424,8 +456,9 @@ impl AssistantEngine {
         full_reindex: bool,
         on_progress: impl Fn(usize, usize) + Send + 'static,
     ) -> Result<()> {
+        let Some(project) = &self.project else { return Ok(()) };
         let config = self.config();
-        let mut idx = index::VectorIndex::open(&config)?;
+        let mut idx = VectorIndex::open(&config, project)?;
 
         if !full_reindex {
             idx.check_model_compatibility(&config)?;
@@ -472,9 +505,7 @@ impl AssistantEngine {
 
     /// Return the number of indexed chunks (0 = index empty or not yet built).
     pub fn chunk_count(&self) -> Result<usize> {
-        let config = self.config();
-        let idx = index::VectorIndex::open(&config)?;
-        idx.chunk_count()
+        self.open_index()?.map_or(Ok(0), |idx| idx.chunk_count())
     }
 
     /// Send a chat message grounded in the RAG index and return the full response text.
@@ -537,8 +568,7 @@ impl AssistantEngine {
     /// Retrieve the top-K most relevant chunks for `query`, using the RAG index.
     /// Returns an empty vec when the index has no content or the engine isn't ready.
     pub async fn retrieve(&self, query: &str, top_k: usize) -> Result<Vec<RetrievedRow>> {
-        let config = self.config();
-        let idx = index::VectorIndex::open(&config)?;
+        let Some(idx) = self.open_index()? else { return Ok(vec![]) };
         if idx.chunk_count()? == 0 {
             tracing::info!("[assistant] retrieve: index empty, skipping");
             return Ok(vec![]);

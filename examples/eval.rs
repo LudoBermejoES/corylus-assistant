@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use rust_assistant::actions::ToolSpec;
-use rust_assistant::{build_system_prompt, rag, router, AssistantBackend, AssistantEngine, ChatMessage, EngineConfig, OllamaBackend, RetrievedChunk, Router};
+use rust_assistant::{build_system_prompt, rag, router, AssistantBackend, AssistantEngine, ChatMessage, EngineConfig, IndexedProject, OllamaBackend, RetrievedChunk, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -420,9 +420,10 @@ async fn tasks(o: &Options, eval: &Eval, tools: &[ToolSpec], proxy: &Proxy, endp
     let mut passed: BTreeMap<String, [usize; 2]> = BTreeMap::new();
     for lang in LANGS {
         let book = book(lang)?;
-        let data_dir = o.out.join("index").join(format!("{}-{lang}", file_name(&o.embedding)));
+        let data_dir = o.out.join(file_name(&o.embedding));
         std::fs::create_dir_all(&data_dir)?;
-        let engine = AssistantEngine::new(config(o, endpoint, data_dir));
+        let engine = AssistantEngine::new(config(o, endpoint, data_dir))
+            .for_project(Some(IndexedProject { id: lang.into(), folder: eval_dir().join(lang) }));
         if o.mode == "today" {
             engine.index_project(book.clone(), true, |_, _| {}).await?;
         }

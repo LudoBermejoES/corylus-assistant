@@ -24,6 +24,8 @@
 //! If the configured model changes, `check_model_compatibility` returns
 //! `Err(EmbeddingModelMismatch)`. The caller must set `full_reindex = true`.
 
+use std::path::{Path, PathBuf};
+
 use rusqlite::{Connection, params, OptionalExtension};
 use tracing::{info, warn};
 
@@ -32,9 +34,10 @@ use crate::{
     error::AssistantError,
     rag::{AsyncEmbedFn, embed_chunks},
     state::index_dir,
-    EngineConfig,
+    EngineConfig, IndexedProject,
 };
 
+const DB: &str = "rag.db";
 const INDEX_SCHEMA_VERSION: u32 = 1;
 
 pub struct VectorIndex {
@@ -42,15 +45,46 @@ pub struct VectorIndex {
 }
 
 impl VectorIndex {
-    /// Open (or create) the vector index for this engine config.
-    pub fn open(config: &EngineConfig) -> Result<Self> {
-        let dir = index_dir(config);
+    /// Open (or create) the index of `project`.
+    pub fn open(config: &EngineConfig, project: &IndexedProject) -> Result<Self> {
+        let dir = index_dir(config).join(&project.id);
         std::fs::create_dir_all(&dir)?;
-        let db_path = dir.join("rag.db");
-        let conn = Connection::open(&db_path)?;
-        let idx = Self { conn };
+        let idx = Self { conn: Connection::open(dir.join(DB))? };
         idx.migrate()?;
+        // A moved project keeps its index; `remove_stale` must look for it where it is now.
+        idx.meta_set("folder", &project.folder.to_string_lossy())?;
         Ok(idx)
+    }
+
+    /// The index of `project`, or nothing when it has never been built.
+    pub fn open_existing(config: &EngineConfig, project: &IndexedProject) -> Result<Option<Self>> {
+        if !index_dir(config).join(&project.id).join(DB).exists() {
+            return Ok(None);
+        }
+        Self::open(config, project).map(Some)
+    }
+
+    /// Delete the index every project used to share, and those of projects whose folder is gone.
+    pub fn remove_stale(config: &EngineConfig) -> Result<()> {
+        let Ok(entries) = std::fs::read_dir(index_dir(config)) else { return Ok(()) };
+        for path in entries.flatten().map(|e| e.path()) {
+            if path.is_dir() {
+                if !Self::folder_of(&path).is_some_and(|f| f.exists()) {
+                    info!("[rag] removing the index of a project that is gone");
+                    std::fs::remove_dir_all(&path)?;
+                }
+            } else if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(DB)) {
+                info!("[rag] removing the shared index");
+                std::fs::remove_file(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn folder_of(dir: &Path) -> Option<PathBuf> {
+        let conn = Connection::open(dir.join(DB)).ok()?;
+        let folder: String = conn.query_row("SELECT value FROM meta WHERE key = 'folder'", [], |row| row.get(0)).ok()?;
+        Some(folder.into())
     }
 
     fn migrate(&self) -> Result<()> {
@@ -359,15 +393,16 @@ mod tests {
             ollama_endpoint: String::new(),
             context_window: 4096,
         };
+        let project = IndexedProject { id: "P".into(), folder: dir.path().into() };
         let embed = Letters(Default::default());
         let asked = || embed.0.load(Ordering::Relaxed);
         let documents = |second: String| vec![("1.md".to_string(), "aaaa ".repeat(20)), ("2.md".to_string(), second)];
         let nothing = |_, _| ();
 
-        let mut index = VectorIndex::open(&config).unwrap();
+        let mut index = VectorIndex::open(&config, &project).unwrap();
         index.incremental_update(documents("bbbb ".repeat(20)), &config, &embed, nothing).await.unwrap();
         drop(index);
-        let mut index = VectorIndex::open(&config).unwrap();
+        let mut index = VectorIndex::open(&config, &project).unwrap();
         assert_eq!(index.top_k(&[0., 1.], 1).unwrap()[0].source, "2.md");
 
         let before = asked();
@@ -394,5 +429,30 @@ mod tests {
             index.check_model_compatibility(&config),
             Err(AssistantError::EmbeddingModelMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn only_the_index_of_a_project_that_is_still_there_survives() {
+        let (data, book) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let config = EngineConfig::default_for_ram(data.path().into(), None);
+        let root = index_dir(&config);
+        let project = |id: &str, folder: &Path| IndexedProject { id: id.into(), folder: folder.into() };
+        let (kept, moved) = (project("KEPT", book.path()), project("MOVED", &book.path().join("before")));
+        drop(VectorIndex::open(&config, &kept).unwrap());
+        drop(VectorIndex::open(&config, &moved).unwrap());
+        drop(VectorIndex::open(&config, &project("GONE", &book.path().join("gone"))).unwrap());
+        // Asking about a project in its new folder is enough to keep its index.
+        assert!(VectorIndex::open_existing(&config, &project("MOVED", book.path())).unwrap().is_some());
+        for shared in ["rag.db", "rag.db-wal", "rag.db-shm"] {
+            std::fs::write(root.join(shared), "x").unwrap();
+        }
+
+        VectorIndex::remove_stale(&config).unwrap();
+
+        let mut left: Vec<_> = std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["KEPT", "MOVED"]);
+        assert!(VectorIndex::open_existing(&config, &project("NEW", book.path())).unwrap().is_none());
+        assert!(!root.join("NEW").exists(), "a question builds no index");
     }
 }
