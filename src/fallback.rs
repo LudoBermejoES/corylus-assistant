@@ -423,15 +423,19 @@ fn bm25_score(query_terms: &[String], entry: &CorpusEntry) -> f32 {
 /// Guess the language of a query: returns `"es"` for Spanish, `"en"` otherwise.
 pub fn detect_lang(text: &str) -> &'static str {
     let lower = text.to_lowercase();
-    // Common Spanish function words and interrogatives
-    let es_markers = [
-        "cómo", "como", "qué", "que", "cuál", "cual", "dónde", "donde",
-        "puedo", "quiero", "necesito", "tengo", "hacer", "crear", "abrir",
-        "guardar", "compilar", "exportar", "instalar", "activar",
-        "¿", "á", "é", "í", "ó", "ú", "ñ",
+    // Whole words: "que" is also in "question".
+    const WORDS: [&str; 26] = [
+        "cómo", "como", "qué", "que", "cuál", "cual", "dónde", "donde", "hola", "gracias", "el", "los", "las", "una",
+        "del", "por", "para", "mi", "puedo", "quiero", "necesito", "tengo", "hacer", "crear", "abrir", "guardar",
     ];
-    let hits = es_markers.iter().filter(|m| lower.contains(*m)).count();
-    if hits >= 1 { "es" } else { "en" }
+    // Also with something after them: "exportarlo".
+    const STARTS: [&str; 4] = ["compilar", "exportar", "instalar", "activar"];
+    let spanish = |word: &str| WORDS.contains(&word) || STARTS.iter().any(|it| word.starts_with(it));
+    if lower.contains(['¿', '¡', 'á', 'é', 'í', 'ó', 'ú', 'ñ']) || lower.split(|c: char| !c.is_alphabetic()).any(spanish) {
+        "es"
+    } else {
+        "en"
+    }
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -507,12 +511,14 @@ mod tests {
         assert_eq!(detect_lang("¿Cómo compilo mi proyecto?"), "es");
         assert_eq!(detect_lang("cómo hago esto"), "es");
         assert_eq!(detect_lang("quiero crear un proyecto"), "es");
+        assert_eq!(detect_lang("Hola"), "es");
     }
 
     #[test]
     fn detect_lang_english() {
         assert_eq!(detect_lang("How do I compile my project?"), "en");
         assert_eq!(detect_lang("install the assistant"), "en");
+        assert_eq!(detect_lang("One question about my book"), "en");
     }
 
     #[test]

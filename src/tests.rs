@@ -382,6 +382,29 @@ mod server_tests {
         assert!(t.elapsed() < Duration::from_secs(10));
     }
 
+    /// The one in `bin` is ours, the other one is not.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[tokio::test]
+    async fn stop_ends_only_the_programs_that_corylus_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(tmp.path().join("bin")).unwrap();
+        let run = |name: &str| {
+            let exe = tmp.path().join(name);
+            std::fs::copy("/bin/sleep", &exe).unwrap();
+            std::process::Command::new(exe).arg("60").spawn().unwrap()
+        };
+        let (mut ours, mut other) = (run("bin/ollama"), run("ollama"));
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let e = installed_engine(tmp.path(), &format!("http://{}", server.local_addr().unwrap()));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(ours.try_wait().unwrap().is_none(), "it runs");
+        e.stop().await;
+        assert!(!ours.wait().unwrap().success());
+        let still = other.try_wait().unwrap().is_none();
+        let _ = other.kill();
+        assert!(still);
+    }
+
     #[tokio::test]
     async fn chat_tags_basic_mode_when_server_cannot_start() {
         let tmp = tempfile::tempdir().unwrap();

@@ -235,6 +235,12 @@ impl OllamaBackend {
             return Err(AssistantError::OllamaNotInstalled);
         };
 
+        // Here and not after the download: an install that was made without it works again.
+        #[cfg(unix)]
+        if self.engine_managed_install {
+            mark_runnable(&self.config.data_dir.join("bin"));
+        }
+
         info!("[assistant] starting ollama serve from {}", bin_path.display());
         let mut cmd = tokio::process::Command::new(&bin_path);
         cmd.arg("serve");
@@ -321,29 +327,7 @@ impl OllamaBackend {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill().await;
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        let bin_dir = self.config.data_dir.join("bin");
-        #[cfg(target_os = "windows")]
-        {
-            let prefix = format!("{}\\", bin_dir.display()).replace('\'', "''");
-            let script = format!(
-                "Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{prefix}', [StringComparison]::OrdinalIgnoreCase) }} | Stop-Process -Force -ErrorAction SilentlyContinue"
-            );
-            let _ = tokio::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-                .status()
-                .await;
-        }
-        #[cfg(target_os = "linux")]
-        if let Ok(procs) = std::fs::read_dir("/proc") {
-            for p in procs.flatten() {
-                let exe = std::fs::read_link(p.path().join("exe"));
-                if exe.is_ok_and(|e| e.starts_with(&bin_dir)) {
-                    let _ = std::process::Command::new("kill").arg("-9").arg(p.file_name()).status();
-                }
-            }
-        }
+        stop_programs_of(&self.config.data_dir.join("bin")).await;
         for _ in 0..20 {
             if !self.server_alive().await {
                 break;
@@ -577,30 +561,6 @@ impl OllamaBackend {
             .map_err(|e| AssistantError::OllamaInstallFailed(e.to_string()))??;
 
         let _ = tokio::fs::remove_file(&part_path).await;
-
-        // Mark executable on Unix
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let bin_name = "ollama";
-            let bin = bin_dir.join(bin_name);
-            if bin.exists() {
-                let mut perms = std::fs::metadata(&bin)?.permissions();
-                perms.set_mode(perms.mode() | 0o755);
-                std::fs::set_permissions(&bin, perms)?;
-            }
-            // Also mark dylibs/so files executable (some platforms require it)
-            for entry in std::fs::read_dir(&bin_dir)?.flatten() {
-                let p = entry.path();
-                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-                if ext == "dylib" || ext == "so" {
-                    if let Ok(mut perms) = std::fs::metadata(&p).map(|m| m.permissions()) {
-                        perms.set_mode(perms.mode() | 0o755);
-                        let _ = std::fs::set_permissions(&p, perms);
-                    }
-                }
-            }
-        }
 
         // Write version marker
         let marker = serde_json::json!({ "version": OLLAMA_VERSION });
@@ -913,6 +873,57 @@ pub(crate) fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Ends what runs from `bin_dir`: the server of this session or of an earlier one, and its runners, which hold the
+/// memory of the models.
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(unused_variables))]
+pub(crate) async fn stop_programs_of(bin_dir: &Path) {
+    #[cfg(target_os = "windows")]
+    {
+        let prefix = format!("{}\\", bin_dir.display()).replace('\'', "''");
+        let script = format!(
+            "Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{prefix}', [StringComparison]::OrdinalIgnoreCase) }} | Stop-Process -Force -ErrorAction SilentlyContinue"
+        );
+        let _ = tokio::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status()
+            .await;
+    }
+    #[cfg(target_os = "linux")]
+    if let Ok(procs) = std::fs::read_dir("/proc") {
+        for p in procs.flatten() {
+            let exe = std::fs::read_link(p.path().join("exe"));
+            if exe.is_ok_and(|e| e.starts_with(bin_dir)) {
+                let _ = std::process::Command::new("kill").arg("-9").arg(p.file_name()).status();
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // `pkill` takes a regular expression: any sign of the path matches itself.
+        let plain = |c: char| if c.is_alphanumeric() || c == '/' { c } else { '.' };
+        let path: String = bin_dir.to_string_lossy().chars().map(plain).collect();
+        let _ = tokio::process::Command::new("/usr/bin/pkill").args(["-9", "-f", &format!("^{path}/")]).status().await;
+    }
+}
+
+/// The zip gives no permissions: `ollama` runs `llama-server`, which is beside it, and some systems ask it of the
+/// libraries too.
+#[cfg(unix)]
+fn mark_runnable(bin_dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    for path in std::fs::read_dir(bin_dir).into_iter().flatten().flatten().map(|e| e.path()) {
+        let runs = path.is_file() && path.extension().is_none_or(|it| it == "dylib" || it == "so");
+        let Some(mut perms) = runs.then(|| path.metadata().ok()).flatten().map(|m| m.permissions()) else {
+            continue;
+        };
+        perms.set_mode(perms.mode() | 0o755);
+        if let Err(e) = std::fs::set_permissions(&path, perms) {
+            warn!("[assistant] {} cannot be marked as a program: {e}", path.display());
+        }
+    }
+}
+
 /// Prepend `dir` to the PATH environment variable for a spawned command.
 fn prepend_path_env(cmd: &mut tokio::process::Command, dir: &Path) {
     let current = std::env::var("PATH").unwrap_or_default();
@@ -991,5 +1002,21 @@ mod chat_payload_tests {
         assert_eq!(p["keep_alive"], "10m");
         assert!(p["options"].get("keep_alive").is_none());
         assert_eq!(p["options"]["num_ctx"], 4096);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn every_program_of_the_engine_can_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["ollama", "llama-server", "libllama.0.0.1.dylib", "notes.txt"] {
+            let file = dir.path().join(name);
+            std::fs::write(&file, "x").unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        mark_runnable(dir.path());
+        let runs = |name: &str| dir.path().join(name).metadata().unwrap().permissions().mode() & 0o111 == 0o111;
+        assert!(runs("ollama") && runs("llama-server") && runs("libllama.0.0.1.dylib"));
+        assert!(!runs("notes.txt"));
     }
 }

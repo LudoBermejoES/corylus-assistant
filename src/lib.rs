@@ -360,6 +360,19 @@ impl AssistantEngine {
         self.inner.lock().unwrap().config.model_id = model_id;
     }
 
+    /// Ends the server that Corylus installed, for when the app quits. It waits for no answer that is being written, and
+    /// leaves alone an Ollama that the user installed.
+    pub async fn stop(&self) {
+        let (bin_dir, endpoint) = {
+            let config = &self.inner.lock().unwrap().config;
+            (config.data_dir.join("bin"), config.ollama_endpoint.clone())
+        };
+        let address = endpoint.trim_start_matches("http://");
+        if bin_dir.is_dir() && std::net::TcpStream::connect(address).is_ok() {
+            ollama::stop_programs_of(&bin_dir).await;
+        }
+    }
+
     /// Override the embedding model ID. See `set_model_id` — same single-source-of-truth pattern.
     pub fn set_embedding_model(&self, embedding_model: String) {
         self.inner.lock().unwrap().config.embedding_model = embedding_model;
